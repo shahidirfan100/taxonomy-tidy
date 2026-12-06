@@ -18,7 +18,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 24
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -135,7 +135,7 @@ jobs:
               if cfg["ci"]:
                   ci=".github/workflows/"+cfg["ci"]
                   if not Path(ci).is_file():sys.exit("Required plugin CI workflow is missing")
-                  for _ in range(30):
+                  for _ in range(90):
                       runs=gh(f"actions/runs?head_sha={sha}&branch=main&event=push&per_page=50")["workflow_runs"]
                       match=[r for r in runs if r["path"]==ci and r["head_sha"]==sha and r["head_branch"]=="main" and r["event"]=="push"]
                       if match:

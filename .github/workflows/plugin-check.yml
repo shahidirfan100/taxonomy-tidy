@@ -25,10 +25,32 @@ jobs:
           php-version: ${{ matrix.php-version }}
           coverage: none
       - name: Lint PHP files
-        run: find . -type f -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n 1 php -l
+        run: find . -type f -name '*.php' -not -path './.git/*' -not -path './vendor/*' -print0 | xargs -0 -n 1 php -l
 
-  javascript-syntax:
-    name: JavaScript syntax
+  phpcs:
+    name: WordPress coding standards
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up PHP and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          tools: composer
+          coverage: none
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/composer
+          key: composer-${{ hashFiles('composer.json') }}
+      - name: Install standards
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Run PHPCS (WordPress-Extra, PHP 7.4+)
+        run: vendor/bin/phpcs
+
+  static-checks:
+    name: JavaScript, CSS, and readme
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -39,6 +61,10 @@ jobs:
           node-version: 22
       - name: Check admin script syntax
         run: node --check assets/js/admin.js
+      - name: Check admin design rules
+        run: node tests/check-admin-css.mjs
+      - name: Check WordPress.org readme
+        run: node tests/check-readme.mjs
 
   plugin-check:
     name: WordPress Plugin Check
@@ -56,8 +82,57 @@ jobs:
         with:
           build-dir: ./build/taxonomy-tidy
           strict: true
-      - name: Verify bulk preview sample behavior
+
+  integration:
+    name: WordPress ${{ matrix.core }} integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        core: [ 'latest', '6.4' ]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install wp-env
+        run: npm install --global @wordpress/env
+      - name: Configure test site
         run: |
-          mkdir -p build/taxonomy-tidy/tests
-          cp tests/bulk-preview-smoke.php build/taxonomy-tidy/tests/
-          wp-env run cli wp eval-file /var/www/html/wp-content/plugins/taxonomy-tidy/tests/bulk-preview-smoke.php
+          if [ "${{ matrix.core }}" = "latest" ]; then
+            cat > .wp-env.json <<'JSON'
+          {"core":null,"phpVersion":"8.2","plugins":["."],"config":{"WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"SCRIPT_DEBUG":true}}
+          JSON
+          else
+            cat > .wp-env.json <<JSON
+          {"core":"WordPress/WordPress#${{ matrix.core }}","phpVersion":"8.2","plugins":["."],"config":{"WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"SCRIPT_DEBUG":true}}
+          JSON
+          fi
+      - name: Start WordPress
+        run: wp-env start
+      - name: Confirm the plugin is installed and active
+        run: |
+          wp-env run cli wp plugin activate taxonomy-tidy
+          wp-env run cli wp plugin is-active taxonomy-tidy
+      - name: Feature, dashboard, route, capability, and export checks
+        run: |
+          set -euo pipefail
+          for test in taxonomy-flows-smoke admin-screens-smoke routes-and-capabilities-smoke; do
+            echo "::group::${test}"
+            wp-env run cli wp eval-file "/var/www/html/wp-content/plugins/taxonomy-tidy/tests/${test}.php"
+            echo "::endgroup::"
+          done
+      - name: Uninstall keeps data by default
+        run: wp-env run cli wp eval-file /var/www/html/wp-content/plugins/taxonomy-tidy/tests/uninstall-preserve.php
+      - name: Opt-in uninstall removes data
+        run: wp-env run cli wp eval-file /var/www/html/wp-content/plugins/taxonomy-tidy/tests/uninstall-delete.php
+      - name: Report plugin PHP diagnostics
+        if: always()
+        run: |
+          wp-env run cli sh -c "test -f /var/www/html/wp-content/debug.log && grep -i 'taxonomy-tidy' /var/www/html/wp-content/debug.log || echo 'no plugin debug log entries'"
+      - name: Stop WordPress
+        if: always()
+        run: wp-env stop

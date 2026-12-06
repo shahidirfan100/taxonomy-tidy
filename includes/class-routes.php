@@ -103,7 +103,7 @@ class Routes {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- This indexed local lookup runs only for a front-end 404 and uses an exact normalized-path hash.
 		return $wpdb->get_results(
-			$wpdb->prepare( 'SELECT * FROM %i WHERE source_hash = %s ORDER BY id DESC', self::table(), hash( 'sha256', $path ) )
+			$wpdb->prepare( 'SELECT * FROM %i WHERE source_hash = %s ORDER BY id DESC LIMIT 20', self::table(), hash( 'sha256', $path ) )
 		);
 	}
 

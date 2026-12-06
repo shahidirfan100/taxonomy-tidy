@@ -2,6 +2,11 @@
 
 Updated: 2026-10-29
 
+Status (2026-12-06): 1.2.0 shipped the keyset scan, batched assignment
+snapshots, the batch workload limit, Activity paging, streamed exports, and
+schema failure reporting from the table below. `ROADMAP.md` is now the
+authoritative plan; this document remains the source analysis.
+
 ## Product position
 
 Taxonomy Tidy 1.1.1 already implements the core cleanup workflow: read-only scans, reviewed merge/rename/removal actions, durable local audit records, batch rollback, and optional archive responses. The WordPress.org listing is approved, per the maintainer. This roadmap focuses on making the existing workflow more thoroughly tested and dependable on larger sites before adding broad new features.

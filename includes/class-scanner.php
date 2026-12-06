@@ -21,19 +21,22 @@ class Scanner {
 		$empty         = array();
 		$empty_total   = 0;
 		$total         = 0;
-		$offset        = 0;
 		$page_size     = 500;
+		$cursor_name   = '';
+		$cursor_id     = 0;
 
 		while ( true ) {
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A read-only paged scan avoids loading every term object into memory or priming a site-wide term cache.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- A read-only keyset scan avoids loading every term object into memory, priming a site-wide term cache, or re-reading rows as the table grows.
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT t.term_id, t.name, t.slug, t.term_group, tt.term_taxonomy_id, tt.taxonomy, tt.description, tt.parent, tt.count FROM %i AS t INNER JOIN %i AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = %s ORDER BY t.name ASC, t.term_id ASC LIMIT %d OFFSET %d',
+					'SELECT t.term_id, t.name, t.slug, t.term_group, tt.term_taxonomy_id, tt.taxonomy, tt.description, tt.parent, tt.count FROM %i AS t INNER JOIN %i AS tt ON t.term_id = tt.term_id WHERE tt.taxonomy = %s AND ( t.name > %s OR ( t.name = %s AND t.term_id > %d ) ) ORDER BY t.name ASC, t.term_id ASC LIMIT %d',
 					$wpdb->terms,
 					$wpdb->term_taxonomy,
 					$taxonomy_name,
-					$page_size,
-					$offset
+					$cursor_name,
+					$cursor_name,
+					$cursor_id,
+					$page_size
 				),
 				OBJECT
 			);
@@ -68,7 +71,9 @@ class Scanner {
 					$seen_ids[ $key ] = (int) $term->term_id;
 				}
 			}
-			$offset += count( $rows );
+			$last_row    = end( $rows );
+			$cursor_name = (string) $last_row->name;
+			$cursor_id   = (int) $last_row->term_id;
 			if ( count( $rows ) < $page_size ) {
 				break;
 			}

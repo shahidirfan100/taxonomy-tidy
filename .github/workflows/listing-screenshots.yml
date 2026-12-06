@@ -1,0 +1,55 @@
+name: Listing screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'ci/**'
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    name: Capture WordPress.org screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install wp-env and Playwright
+        run: |
+          npm install --global @wordpress/env
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Configure test site
+        run: |
+          cat > .wp-env.json <<'JSON'
+          {"core":null,"phpVersion":"8.2","plugins":["."],"config":{"WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"SCRIPT_DEBUG":true}}
+          JSON
+      - name: Start WordPress
+        run: wp-env start
+      - name: Activate the plugin
+        run: wp-env run cli wp plugin activate taxonomy-tidy
+      - name: Seed demo terms and posts
+        run: wp-env run cli wp eval-file /var/www/html/wp-content/plugins/taxonomy-tidy/tests/screenshot-data.php
+      - name: Drive the real admin UI and capture screenshots
+        env:
+          WP_URL: http://localhost:8888
+          WP_USER: admin
+          WP_PASS: password
+        run: node tests/capture-screenshots.mjs
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: listing-screenshots
+          path: wordpress-org-assets/screenshot-*.png
+          if-no-files-found: error
+      - name: Stop WordPress
+        if: always()
+        run: wp-env stop

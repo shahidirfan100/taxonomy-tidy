@@ -2,18 +2,28 @@ name: Publish to WordPress.org SVN
 
 on:
   workflow_dispatch:
+    inputs:
+      sync_assets:
+        description: Also sync wordpress-org-assets to the SVN assets directory
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: wordpress-org-svn
+  cancel-in-progress: false
+
 jobs:
   publish:
-    name: Publish Taxonomy Tidy 1.1.1
+    name: Publish the released version to WordPress.org
     if: github.ref == 'refs/heads/main'
     environment: wordpress.org
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
+      GH_TOKEN: ${{ github.token }}
       SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
       SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
       SVN_URL: https://plugins.svn.wordpress.org/taxonomy-tidy
@@ -21,26 +31,36 @@ jobs:
     steps:
       - name: Check out release source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Validate release package
+      - name: Validate version and locate the released package
         run: |
           set -euo pipefail
           test -n "$SVN_USERNAME"
           test -n "$SVN_PASSWORD"
-          test -f dist/taxonomy-tidy-1.1.1.zip
-          test -f dist/taxonomy-tidy-1.1.1-manifest.json
+
+          VERSION="$(sed -nE 's/^Stable tag:[[:space:]]*//p' readme.txt | head -n1)"
+          HEADER="$(sed -nE 's/^[[:space:]]*\*[[:space:]]*Version:[[:space:]]*//p' taxonomy-tidy.php | head -n1)"
+          test -n "$VERSION"
+          test "$VERSION" = "$HEADER"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+          # The GitHub release is only created after the exact-commit plugin checks pass.
+          test -n "$(git tag --points-at HEAD | grep -Fx "v$VERSION" || true)"
+
           PACKAGE_DIR="$RUNNER_TEMP/taxonomy-tidy-package"
-          SVN_WC="$RUNNER_TEMP/taxonomy-tidy-svn"
           echo "PACKAGE_DIR=$PACKAGE_DIR" >> "$GITHUB_ENV"
-          echo "SVN_WC=$SVN_WC" >> "$GITHUB_ENV"
-          expected_sha="$(python3 -c 'import json; print(json.load(open("dist/taxonomy-tidy-1.1.1-manifest.json"))["archive_sha256"])')"
-          actual_sha="$(sha256sum dist/taxonomy-tidy-1.1.1.zip | cut -d ' ' -f 1)"
-          test "$actual_sha" = "$expected_sha"
-          unzip -t dist/taxonomy-tidy-1.1.1.zip
           mkdir -p "$PACKAGE_DIR"
-          unzip -q dist/taxonomy-tidy-1.1.1.zip -d "$PACKAGE_DIR"
-          grep -Fq 'Version: 1.1.1' "$PACKAGE_DIR/taxonomy-tidy/taxonomy-tidy.php"
-          grep -Fxq 'Stable tag: 1.1.1' "$PACKAGE_DIR/taxonomy-tidy/readme.txt"
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "taxonomy-tidy-$VERSION.zip" --dir "$PACKAGE_DIR"
+
+          unzip -t "$PACKAGE_DIR/taxonomy-tidy-$VERSION.zip"
+          unzip -q "$PACKAGE_DIR/taxonomy-tidy-$VERSION.zip" -d "$PACKAGE_DIR/extracted"
+          test -f "$PACKAGE_DIR/extracted/taxonomy-tidy/taxonomy-tidy.php"
+          grep -Fq " * Version: $VERSION" "$PACKAGE_DIR/extracted/taxonomy-tidy/taxonomy-tidy.php"
+          grep -Fxq "Stable tag: $VERSION" "$PACKAGE_DIR/extracted/taxonomy-tidy/readme.txt"
+          test ! -e "$PACKAGE_DIR/extracted/taxonomy-tidy/tests"
+          test ! -e "$PACKAGE_DIR/extracted/taxonomy-tidy/docs"
 
       - name: Check out WordPress.org plugin SVN
         run: |
@@ -49,29 +69,48 @@ jobs:
             sudo apt-get update
             sudo apt-get install --yes subversion
           fi
+          SVN_WC="$RUNNER_TEMP/taxonomy-tidy-svn"
+          echo "SVN_WC=$SVN_WC" >> "$GITHUB_ENV"
           svn --username "$SVN_USERNAME" --password "$SVN_PASSWORD" --no-auth-cache --non-interactive checkout "$SVN_URL" "$SVN_WC"
 
-      - name: Verify expected current release
+      - name: Refuse to overwrite an existing tag
         run: |
           set -euo pipefail
-          grep -Fxq 'Stable tag: 1.1.0' "$SVN_WC/trunk/readme.txt"
-          test ! -e "$SVN_WC/tags/1.1.1"
+          if [ -e "$SVN_WC/tags/$VERSION" ]; then
+            echo "SVN tag $VERSION already exists. Nothing was changed." >&2
+            exit 1
+          fi
 
-      - name: Stage trunk and 1.1.1 tag
+      - name: Stage trunk and version tag
         run: |
           set -euo pipefail
-          rsync -a --delete --exclude='.svn/' "$PACKAGE_DIR/taxonomy-tidy/" "$SVN_WC/trunk/"
+          rsync -a --delete --exclude='.svn/' "$PACKAGE_DIR/extracted/taxonomy-tidy/" "$SVN_WC/trunk/"
           svn add --force "$SVN_WC/trunk"
-          svn copy "$SVN_WC/trunk" "$SVN_WC/tags/1.1.1"
-          svn status "$SVN_WC/trunk" "$SVN_WC/tags/1.1.1"
+          svn copy "$SVN_WC/trunk" "$SVN_WC/tags/$VERSION"
+          svn status "$SVN_WC/trunk" "$SVN_WC/tags/$VERSION"
 
       - name: Commit release
         run: |
           set -euo pipefail
-          svn --username "$SVN_USERNAME" --password "$SVN_PASSWORD" --no-auth-cache --non-interactive commit "$SVN_WC/trunk" "$SVN_WC/tags/1.1.1" --message 'Release Taxonomy Tidy 1.1.1'
+          svn --username "$SVN_USERNAME" --password "$SVN_PASSWORD" --no-auth-cache --non-interactive \
+            commit "$SVN_WC/trunk" "$SVN_WC/tags/$VERSION" --message "Release Taxonomy Tidy $VERSION"
+
+      - name: Sync listing assets
+        if: inputs.sync_assets
+        run: |
+          set -euo pipefail
+          rsync -a wordpress-org-assets/ "$SVN_WC/assets/"
+          svn add --force "$SVN_WC/assets"
+          if [ -n "$(svn status "$SVN_WC/assets")" ]; then
+            svn --username "$SVN_USERNAME" --password "$SVN_PASSWORD" --no-auth-cache --non-interactive \
+              commit "$SVN_WC/assets" --message "Update Taxonomy Tidy listing assets for $VERSION"
+          else
+            echo "Listing assets already match the repository."
+          fi
 
       - name: Verify committed trunk and tag
         run: |
           set -euo pipefail
-          svn cat "$SVN_URL/trunk/readme.txt" | grep -Fx 'Stable tag: 1.1.1'
-          svn cat "$SVN_URL/tags/1.1.1/readme.txt" | grep -Fx 'Stable tag: 1.1.1'
+          svn cat "$SVN_URL/trunk/readme.txt" | grep -Fx "Stable tag: $VERSION"
+          svn cat "$SVN_URL/tags/$VERSION/readme.txt" | grep -Fx "Stable tag: $VERSION"
+          echo "Published Taxonomy Tidy $VERSION"

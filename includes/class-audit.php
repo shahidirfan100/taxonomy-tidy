@@ -13,6 +13,29 @@ class Audit {
 		return $wpdb->prefix . 'taxonomy_tidy_' . $suffix;
 	}
 
+	/** Maximum object assignments one reviewed change may alter on this site. */
+	public static function max_assignments() {
+		/**
+		 * Filters the largest number of object assignments one reviewed change may alter.
+		 *
+		 * @param int $limit Default 20000.
+		 */
+		return max( 0, (int) apply_filters( 'taxonomy_tidy_max_batch_assignments', 20000 ) );
+	}
+
+	/** Reject a change that would touch more assignments than this site allows in one request. */
+	public static function workload_error( $assignments ) {
+		return new \WP_Error(
+			'taxonomy_tidy_batch_too_large',
+			sprintf(
+				/* translators: 1: number of affected object assignments, 2: configured safe limit. */
+				__( 'This change affects %1$s object assignments. This site allows up to %2$s in one reviewed change. Split it into smaller batches, or raise the limit with the taxonomy_tidy_max_batch_assignments filter.', 'taxonomy-tidy' ),
+				number_format_i18n( (int) $assignments ),
+				number_format_i18n( self::max_assignments() )
+			)
+		);
+	}
+
 	/** @return array|\WP_Error */
 	public static function preview( $action, $taxonomy_name, $source_id, $target_id = 0, $new_name = '', $new_slug = '', $options = array() ) {
 		if ( ! in_array( $action, array( 'merge', 'rename', 'delete' ), true ) ) {
@@ -195,22 +218,29 @@ class Audit {
 				return new \WP_Error( 'taxonomy_tidy_batch_overlap', __( 'A canonical term cannot also be merged or removed in the same batch. Choose separate groups and review them again.', 'taxonomy-tidy' ) );
 			}
 		}
+		if ( $affected > self::max_assignments() ) {
+			return self::workload_error( $affected );
+		}
 
 		$uuid          = wp_generate_uuid4();
 		$batch_table   = self::table( 'batches' );
 		$preview_count = count( $previews );
-		/* translators: %s: number of source terms in this batch. */
-		$term_summary = sprintf( _n( '%s term', '%s terms', $preview_count, 'taxonomy-tidy' ), number_format_i18n( $preview_count ) );
-		$summary      = wp_json_encode(
-			array(
-				'action'         => 'merge' === $action ? 'bulk_merge' : 'bulk_delete',
-				'taxonomy'       => $taxonomy_name,
-				'source_name'    => $term_summary,
-				'target_name'    => '',
-				'affected_count' => $affected,
-				'redirect_count' => $redirects,
-			)
-		);
+		if ( 1 === $preview_count ) {
+			$summary = self::summary_json( $previews[0] );
+		} else {
+			/* translators: %s: number of source terms in this batch. */
+			$term_summary = sprintf( _n( '%s term', '%s terms', $preview_count, 'taxonomy-tidy' ), number_format_i18n( $preview_count ) );
+			$summary      = wp_json_encode(
+				array(
+					'action'         => 'merge' === $action ? 'bulk_merge' : 'bulk_delete',
+					'taxonomy'       => $taxonomy_name,
+					'source_name'    => $term_summary,
+					'target_name'    => '',
+					'affected_count' => $affected,
+					'redirect_count' => $redirects,
+				)
+			);
+		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- This local row is the parent restore point for all operations in the reviewed batch.
 		if ( false === $wpdb->insert(
 			$batch_table,
@@ -300,6 +330,9 @@ class Audit {
 		$source        = $preview['source'];
 		$taxonomy      = $preview['taxonomy'];
 		$taxonomy_name = $taxonomy->name;
+		if ( in_array( $preview['action'], array( 'merge', 'delete' ), true ) && (int) $preview['object_count'] > self::max_assignments() ) {
+			return self::workload_error( (int) $preview['object_count'] );
+		}
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- This fresh, prepared read is required to verify the exact term and relationship state before applying or restoring a change.
 		$source_row = $wpdb->get_row(
 			$wpdb->prepare( "SELECT term_id, name, slug, term_group FROM {$wpdb->terms} WHERE term_id = %d", $source->term_id ),
@@ -589,12 +622,19 @@ class Audit {
 			if ( empty( $rows ) ) {
 				break;
 			}
+			$object_ids   = array_map( 'intval', wp_list_pluck( $rows, 'object_id' ) );
+			$placeholders = implode( ', ', array_fill( 0, count( $object_ids ), '%d' ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- This fresh, prepared read supplies the affected-object page used to build the durable snapshot.
+			$assigned_targets = $wpdb->get_col(
+				$wpdb->prepare(
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The interpolated value is a generated list of %d placeholders, not user data.
+					"SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id = %d AND object_id IN ( {$placeholders} )",
+					array_merge( array( $target_tt_id ), $object_ids )
+				)
+			);
+			$had_target = array_fill_keys( array_map( 'intval', $assigned_targets ), true );
 			foreach ( $rows as $row ) {
 				$object_id = (int) $row['object_id'];
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- This direct write is required for the local audit journal or exact ID-preserving rollback; the site has no equivalent WordPress API for these rows.
-				$had_target = (bool) $wpdb->get_var(
-					$wpdb->prepare( "SELECT term_taxonomy_id FROM {$wpdb->term_relationships} WHERE object_id = %d AND term_taxonomy_id = %d", $object_id, $target_tt_id )
-				);
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- This direct write is required for the local audit journal or exact ID-preserving rollback; the site has no equivalent WordPress API for these rows.
 				if ( false === $wpdb->insert(
 					$table,
@@ -602,7 +642,7 @@ class Audit {
 						'operation_id' => $operation_id,
 						'object_id'    => $object_id,
 						'term_order'   => (int) $row['term_order'],
-						'had_target'   => $had_target ? 1 : 0,
+						'had_target'   => isset( $had_target[ $object_id ] ) ? 1 : 0,
 					),
 					array( '%d', '%d', '%d', '%d' )
 				) ) {
@@ -1245,39 +1285,81 @@ class Audit {
 		);
 	}
 
-	/** List recent batches for the activity table. */
-	public static function recent_batches( $limit = 50 ) {
+	/** List recent batches for the activity table, newest first. */
+	public static function recent_batches( $limit = 50, $before_id = 0 ) {
 		global $wpdb;
 		$table = self::table( 'batches' );
+		$limit = absint( $limit );
+		if ( absint( $before_id ) ) {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- This fresh, prepared read is required to verify the exact term and relationship state before applying or restoring a change.
-		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY id DESC LIMIT %d', $table, absint( $limit ) ) );
+			return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE id < %d ORDER BY id DESC LIMIT %d', $table, absint( $before_id ), $limit ) );
+		}
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- This fresh, prepared read is required to verify the exact term and relationship state before applying or restoring a change.
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY id DESC LIMIT %d', $table, $limit ) );
 	}
 
-	/** Export summaries without exposing serialized rollback snapshots. */
-	public static function export_rows() {
+	/** Return one bounded page of export-safe summaries without loading the whole history. */
+	public static function export_page( $before_id = 0, $limit = 50 ) {
 		global $wpdb;
-		$batches = self::table( 'batches' );
-		$ops     = self::table( 'operations' );
+		$batches_table = self::table( 'batches' );
+		$ops_table     = self::table( 'operations' );
+		$limit         = max( 1, absint( $limit ) );
+		if ( absint( $before_id ) ) {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- This fresh, prepared read is required to verify the exact term and relationship state before applying or restoring a change.
-		$rows   = $wpdb->get_results( $wpdb->prepare( 'SELECT b.id, b.batch_uuid, b.status, b.created_at, o.action, o.taxonomy, o.source_term_id, o.target_term_id, o.affected_count, o.snapshot FROM %i b LEFT JOIN %i o ON o.batch_id = b.id ORDER BY b.id DESC', $batches, $ops ), ARRAY_A );
-		$output = array();
-		foreach ( $rows as $row ) {
-			$snapshot = json_decode( $row['snapshot'], true );
-			$output[] = array(
-				'batch_id'         => $row['batch_uuid'],
-				'status'           => $row['status'],
-				'action'           => $row['action'],
-				'taxonomy'         => $row['taxonomy'],
-				'source_term_id'   => (int) $row['source_term_id'],
-				'source_before'    => isset( $snapshot['before']['name'] ) ? $snapshot['before']['name'] : '',
-				'target_term_id'   => (int) $row['target_term_id'],
-				'target_name'      => isset( $snapshot['target_before']['name'] ) ? $snapshot['target_before']['name'] : ( isset( $snapshot['after']['name'] ) ? $snapshot['after']['name'] : '' ),
-				'affected_objects' => (int) $row['affected_count'],
-				'created_at_utc'   => $row['created_at'],
-				'old_archive_url'  => isset( $snapshot['old_url'] ) ? $snapshot['old_url'] : '',
-				'new_archive_url'  => isset( $snapshot['new_url'] ) ? $snapshot['new_url'] : '',
+			$batches = $wpdb->get_results( $wpdb->prepare( 'SELECT id, batch_uuid, status, created_at FROM %i WHERE id < %d ORDER BY id DESC LIMIT %d', $batches_table, absint( $before_id ), $limit ) );
+		} else {
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- This fresh, prepared read is required to verify the exact term and relationship state before applying or restoring a change.
+			$batches = $wpdb->get_results( $wpdb->prepare( 'SELECT id, batch_uuid, status, created_at FROM %i ORDER BY id DESC LIMIT %d', $batches_table, $limit ) );
+		}
+		if ( empty( $batches ) ) {
+			return array(
+				'rows' => array(),
+				'next' => 0,
 			);
 		}
-		return $output;
+
+		$batch_ids    = array_map( 'intval', wp_list_pluck( $batches, 'id' ) );
+		$placeholders = implode( ', ', array_fill( 0, count( $batch_ids ), '%d' ) );
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- This fresh, prepared read is required to verify the exact term and relationship state before applying or restoring a change.
+		$operations = $wpdb->get_results(
+			$wpdb->prepare(
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The interpolated value is a generated list of %d placeholders, not user data.
+				"SELECT batch_id, action, taxonomy, source_term_id, target_term_id, affected_count, snapshot FROM %i WHERE batch_id IN ( {$placeholders} ) ORDER BY batch_id DESC, sequence_no ASC",
+				array_merge( array( $ops_table ), $batch_ids )
+			),
+			ARRAY_A
+		);
+		$by_batch = array();
+		foreach ( $operations as $operation ) {
+			$by_batch[ (int) $operation['batch_id'] ][] = $operation;
+		}
+
+		$output = array();
+		foreach ( $batches as $batch ) {
+			$rows = isset( $by_batch[ (int) $batch->id ] ) ? $by_batch[ (int) $batch->id ] : array( array() );
+			foreach ( $rows as $row ) {
+				$snapshot = isset( $row['snapshot'] ) ? json_decode( $row['snapshot'], true ) : null;
+				$output[] = array(
+					'batch_id'         => $batch->batch_uuid,
+					'status'           => $batch->status,
+					'action'           => isset( $row['action'] ) ? $row['action'] : '',
+					'taxonomy'         => isset( $row['taxonomy'] ) ? $row['taxonomy'] : '',
+					'source_term_id'   => isset( $row['source_term_id'] ) ? (int) $row['source_term_id'] : 0,
+					'source_before'    => isset( $snapshot['before']['name'] ) ? $snapshot['before']['name'] : '',
+					'target_term_id'   => isset( $row['target_term_id'] ) ? (int) $row['target_term_id'] : 0,
+					'target_name'      => isset( $snapshot['target_before']['name'] ) ? $snapshot['target_before']['name'] : ( isset( $snapshot['after']['name'] ) ? $snapshot['after']['name'] : '' ),
+					'affected_objects' => isset( $row['affected_count'] ) ? (int) $row['affected_count'] : 0,
+					'created_at_utc'   => $batch->created_at,
+					'old_archive_url'  => isset( $snapshot['old_url'] ) ? $snapshot['old_url'] : '',
+					'new_archive_url'  => isset( $snapshot['new_url'] ) ? $snapshot['new_url'] : '',
+				);
+			}
+		}
+
+		$next = count( $batches ) < $limit ? 0 : (int) $batches[ count( $batches ) - 1 ]->id;
+		return array(
+			'rows' => $output,
+			'next' => $next,
+		);
 	}
 }
