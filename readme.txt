@@ -4,7 +4,7 @@ Tags: taxonomy, categories, tags, terms, cleanup
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -63,6 +63,10 @@ Taxonomy Tidy records a 410 Gone response for its former public archive URL. The
 
 It works with registered, admin-visible taxonomies that the current user can manage, including WooCommerce product taxonomies and public custom taxonomies. Each operation stays within one taxonomy.
 
+= Is there a limit on one change? =
+
+Yes. One reviewed change can alter up to 20,000 object assignments. A larger change is refused before anything is modified. Split it into several batches, or raise the limit with the taxonomy_tidy_max_batch_assignments filter if your server can handle the request.
+
 = Where is the audit history stored? =
 
 It is stored in local database tables for the current site. It remains available when the plugin is deactivated. By default, uninstall preserves it; an administrator can opt into deleting the local settings and history on uninstall.
@@ -70,11 +74,22 @@ It is stored in local database tables for the current site. It remains available
 == Screenshots ==
 
 1. A live scan of registered taxonomies with duplicate groups and empty terms.
-2. An impact review showing affected objects, hierarchy, and term archive URLs.
+2. A reviewed change with assignment counts, hierarchy, archive URLs, and the optional 301 redirect.
 3. The local activity log with batch status and rollback controls.
 4. Settings for taxonomy visibility, merge redirects, and uninstall data handling.
 
 == Changelog ==
+
+= 1.2.0 =
+* Scan large taxonomies with a stable cursor instead of skipping rows by offset.
+* Check canonical-term assignments in pages while saving the affected-object snapshot, so a merge no longer runs one query per affected object.
+* Limit one reviewed change to 20,000 affected assignments by default. Nothing is changed when the limit is exceeded, and the limit can be raised with the taxonomy_tidy_max_batch_assignments filter.
+* Preselect the duplicate term with the most assignments as the term to keep, so the smaller set moves.
+* Page Activity 50 batches at a time and stream CSV and JSON exports instead of loading the whole history into one request.
+* Show the source and target term names for a one-term batch in Activity, and keep the reviewed pair on one line.
+* Show an admin notice when the local audit tables cannot be created, and retry the schema upgrade at most once an hour.
+* Store status messages in a short-lived, per-user record instead of the URL.
+* Use sentence-case admin labels and mark table headers for screen readers.
 
 = 1.1.1 =
 * Skip affected-object samples when preparing, reviewing, and applying bulk batches; single-change previews still show sample objects.
@@ -91,6 +106,9 @@ It is stored in local database tables for the current site. It remains available
 * Initial release with read-only scans, impact previews, merge, rename, empty-term removal, audit exports, and guarded rollback.
 
 == Upgrade Notice ==
+
+= 1.2.0 =
+Large merges and removals are now limited to 20,000 affected assignments per reviewed change by default. Split larger cleanups into several batches, or raise the limit with the taxonomy_tidy_max_batch_assignments filter.
 
 = 1.1.1 =
 Bulk previews avoid loading sample objects that are not displayed, reducing unnecessary work for larger batches.

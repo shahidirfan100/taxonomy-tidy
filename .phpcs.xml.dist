@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<ruleset name="Taxonomy Tidy">
+	<description>WordPress-Extra and PHP 7.4 compatibility for the shipped plugin.</description>
+	<file>taxonomy-tidy.php</file>
+	<file>uninstall.php</file>
+	<file>includes</file>
+	<arg name="extensions" value="php"/>
+	<arg name="parallel" value="8"/>
+	<exclude-pattern>dist/*</exclude-pattern>
+	<exclude-pattern>vendor/*</exclude-pattern>
+	<rule ref="WordPress-Extra"/>
+	<rule ref="PHPCompatibilityWP"/>
+	<config name="testVersion" value="7.4-"/>
+</ruleset>

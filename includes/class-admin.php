@@ -158,7 +158,7 @@ class Admin {
 							echo esc_html( $group_label );
 							?>
 							</span></label></td>
-							<td><span class="tt-badge <?php echo 'exact' === $group['kind'] ? 'tt-badge-info' : 'tt-badge-warning'; ?>"><?php echo esc_html( 'exact' === $group['kind'] ? __( 'Exact label', 'taxonomy-tidy' ) : __( 'Formatting variant', 'taxonomy-tidy' ) ); ?></span><p class="tt-finding-note"><?php esc_html_e( 'Same comparison key', 'taxonomy-tidy' ); ?></p></td>
+							<td><span class="tt-badge <?php echo 'exact' === $group['kind'] ? 'tt-badge-info' : 'tt-badge-warning'; ?>"><?php echo esc_html( 'exact' === $group['kind'] ? __( 'Exact label', 'taxonomy-tidy' ) : __( 'Formatting variant', 'taxonomy-tidy' ) ); ?></span></td>
 							<td><ul class="tt-term-list">
 							<?php foreach ( $group['members'] as $term ) : ?>
 								<li><strong><?php echo esc_html( $term->name ); ?></strong><span><?php echo esc_html( $this->count_label( (int) $term->count, 'assignment' ) ); ?></span>
@@ -168,9 +168,17 @@ class Admin {
 									<small><?php esc_html_e( 'Has a parent term', 'taxonomy-tidy' ); ?></small><?php endif; ?></li>
 							<?php endforeach; ?>
 							</ul></td>
+							<?php
+							$preferred_index = 0;
+							foreach ( $group['members'] as $member_index => $member_term ) {
+								if ( (int) $member_term->count > (int) $group['members'][ $preferred_index ]->count ) {
+									$preferred_index = $member_index;
+								}
+							}
+							?>
 							<td><label><span class="screen-reader-text"><?php esc_html_e( 'Canonical term to keep', 'taxonomy-tidy' ); ?></span><select name="canonical[<?php echo esc_attr( $group_index ); ?>]" required>
 							<?php foreach ( $group['members'] as $index => $term ) : ?>
-								<option value="<?php echo esc_attr( $term->term_id ); ?>" <?php selected( 0 === $index ); ?>><?php echo esc_html( $term->name . ' · ' . number_format_i18n( (int) $term->count ) ); ?></option>
+								<option value="<?php echo esc_attr( $term->term_id ); ?>" <?php selected( $preferred_index === $index ); ?>><?php echo esc_html( $term->name . ' · ' . number_format_i18n( (int) $term->count ) ); ?></option>
 							<?php endforeach; ?>
 							</select></label></td>
 							<td><button type="submit" class="button tt-secondary-button" name="review_group" value="<?php echo esc_attr( $group_index ); ?>"><?php esc_html_e( 'Review this group', 'taxonomy-tidy' ); ?></button></td>
@@ -194,7 +202,7 @@ class Admin {
 				<div class="tt-bulk-toolbar"><label class="tt-select-all"><input type="checkbox" data-select-all=".tt-empty-choice"><span><?php esc_html_e( 'Select all visible empty terms', 'taxonomy-tidy' ); ?></span></label><span class="tt-selection-count" data-selection-count data-label-one="<?php esc_attr_e( 'term selected', 'taxonomy-tidy' ); ?>" data-label-many="<?php esc_attr_e( 'terms selected', 'taxonomy-tidy' ); ?>" aria-live="polite">0 <?php esc_html_e( 'terms selected', 'taxonomy-tidy' ); ?></span><button type="submit" class="button tt-danger-button" data-bulk-action disabled><?php esc_html_e( 'Review selected removals', 'taxonomy-tidy' ); ?></button></div>
 				<div class="tt-empty-list">
 				<?php foreach ( $result['empty'] as $term ) : ?>
-					<div class="tt-empty-row"><label><input class="tt-empty-choice" type="checkbox" name="empty_terms[]" value="<?php echo esc_attr( $term->term_id ); ?>"><span><strong><?php echo esc_html( $term->name ); ?></strong><small><?php esc_html_e( 'Term ID', 'taxonomy-tidy' ); ?> <?php echo esc_html( $term->term_id ); ?></small></span></label><span class="tt-empty-action"><?php esc_html_e( 'Archive returns 410 Gone after removal', 'taxonomy-tidy' ); ?></span></div>
+					<div class="tt-empty-row"><label><input class="tt-empty-choice" type="checkbox" name="empty_terms[]" value="<?php echo esc_attr( $term->term_id ); ?>"><span><strong><?php echo esc_html( $term->name ); ?></strong><small><?php esc_html_e( 'Term ID', 'taxonomy-tidy' ); ?> <?php echo esc_html( $term->term_id ); ?></small></span></label><span class="tt-empty-action"><?php echo esc_html( ! empty( $result['taxonomy']->public ) ? __( 'Public archive returns 410 Gone after removal', 'taxonomy-tidy' ) : __( 'Removal stays reversible from Activity', 'taxonomy-tidy' ) ); ?></span></div>
 				<?php endforeach; ?>
 				</div>
 			</form>
@@ -254,7 +262,7 @@ elseif ( 'rename' === $state['action'] ) :
 			if ( empty( $preview['objects'] ) ) :
 				?>
 				<p class="tt-inline-empty"><?php esc_html_e( 'No assigned objects were found.', 'taxonomy-tidy' ); ?></p><?php else : ?>
-				<div class="tt-table-wrap"><table class="widefat striped tt-table"><thead><tr><th><?php esc_html_e( 'Object', 'taxonomy-tidy' ); ?></th><th><?php esc_html_e( 'Type', 'taxonomy-tidy' ); ?></th><th><?php esc_html_e( 'ID', 'taxonomy-tidy' ); ?></th></tr></thead><tbody>
+				<div class="tt-table-wrap"><table class="widefat striped tt-table"><thead><tr><th scope="col"><?php esc_html_e( 'Object', 'taxonomy-tidy' ); ?></th><th scope="col"><?php esc_html_e( 'Type', 'taxonomy-tidy' ); ?></th><th scope="col"><?php esc_html_e( 'ID', 'taxonomy-tidy' ); ?></th></tr></thead><tbody>
 												<?php
 												foreach ( $preview['objects'] as $object ) :
 													?>
@@ -344,7 +352,18 @@ else :
 		$children    = 0;
 		$redirects   = 0;
 		foreach ( $state['items'] as $item ) {
-			$preview = Audit::preview( $item['action'], $item['taxonomy'], $item['source_id'], $item['target_id'], '', '', array( 'create_redirects' => ! empty( $item['create_redirects'] ), 'include_objects' => false ) );
+			$preview = Audit::preview(
+				$item['action'],
+				$item['taxonomy'],
+				$item['source_id'],
+				$item['target_id'],
+				'',
+				'',
+				array(
+					'create_redirects' => ! empty( $item['create_redirects'] ),
+					'include_objects'  => false,
+				)
+			);
 			if ( is_wp_error( $preview ) || ! hash_equals( $item['fingerprint'], Audit::impact_fingerprint( $preview ) ) ) {
 				$this->empty_state( __( 'The terms changed', 'taxonomy-tidy' ), __( 'At least one term or assignment changed after this review was prepared. Run the scan and review the updated impact.', 'taxonomy-tidy' ) );
 				return;
@@ -488,7 +507,7 @@ else :
 				<?php
 else :
 	?>
-				<div class="tt-table-wrap"><table class="widefat striped tt-table"><thead><tr><th><?php esc_html_e( 'Term', 'taxonomy-tidy' ); ?></th><th><?php esc_html_e( 'Assignments', 'taxonomy-tidy' ); ?></th><th><?php esc_html_e( 'Slug', 'taxonomy-tidy' ); ?></th><th><?php esc_html_e( 'Action', 'taxonomy-tidy' ); ?></th></tr></thead><tbody>
+				<div class="tt-table-wrap"><table class="widefat striped tt-table"><thead><tr><th scope="col"><?php esc_html_e( 'Term', 'taxonomy-tidy' ); ?></th><th scope="col"><?php esc_html_e( 'Assignments', 'taxonomy-tidy' ); ?></th><th scope="col"><?php esc_html_e( 'Slug', 'taxonomy-tidy' ); ?></th><th scope="col"><?php esc_html_e( 'Action', 'taxonomy-tidy' ); ?></th></tr></thead><tbody>
 				<?php
 				foreach ( $terms as $term ) :
 					?>
@@ -542,7 +561,23 @@ else :
 		$this->page_header( 'activity' );
 		$this->notice();
 		$can_export = current_user_can( 'manage_options' );
-		$batches    = Audit::recent_batches( 50 );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This only selects an older page of the read-only activity list.
+		$before    = isset( $_GET['before'] ) ? absint( wp_unslash( $_GET['before'] ) ) : 0;
+		$per_page  = 50;
+		$batches   = Audit::recent_batches( $per_page + 1, $before );
+		$has_more  = count( $batches ) > $per_page;
+		$batches   = array_slice( $batches, 0, $per_page );
+		$older_id  = $has_more && ! empty( $batches ) ? (int) $batches[ count( $batches ) - 1 ]->id : 0;
+		$older_url = '';
+		if ( $older_id ) {
+			$older_url = add_query_arg(
+				array(
+					'page'   => 'taxonomy-tidy-activity',
+					'before' => $older_id,
+				),
+				admin_url( 'admin.php' )
+			);
+		}
 		?>
 		<section class="tt-intro"><div><p class="tt-eyebrow"><?php esc_html_e( 'Local change history', 'taxonomy-tidy' ); ?></p><h1><?php esc_html_e( 'Activity and restore points', 'taxonomy-tidy' ); ?></h1><p><?php esc_html_e( 'Each saved operation keeps the original term ID, assignments, hierarchy, and metadata. Rollback checks for later changes before restoring anything.', 'taxonomy-tidy' ); ?></p></div>
 		<?php
@@ -552,7 +587,7 @@ else :
 		<?php if ( empty( $batches ) ) : ?>
 			<?php $this->empty_state( __( 'No changes have been made', 'taxonomy-tidy' ), __( 'After you apply a reviewed merge, rename, or removal, its batch and rollback action will appear here.', 'taxonomy-tidy' ) ); ?>
 		<?php else : ?>
-			<div class="tt-table-wrap"><table class="widefat striped tt-table tt-activity-table"><thead><tr><th><?php esc_html_e( 'Batch', 'taxonomy-tidy' ); ?></th><th><?php esc_html_e( 'Change', 'taxonomy-tidy' ); ?></th><th><?php esc_html_e( 'Objects', 'taxonomy-tidy' ); ?></th><th><?php esc_html_e( 'Status', 'taxonomy-tidy' ); ?></th><th><?php esc_html_e( 'Restore', 'taxonomy-tidy' ); ?></th></tr></thead><tbody>
+			<div class="tt-table-wrap"><table class="widefat striped tt-table tt-activity-table"><thead><tr><th scope="col"><?php esc_html_e( 'Batch', 'taxonomy-tidy' ); ?></th><th scope="col"><?php esc_html_e( 'Change', 'taxonomy-tidy' ); ?></th><th scope="col"><?php esc_html_e( 'Objects', 'taxonomy-tidy' ); ?></th><th scope="col"><?php esc_html_e( 'Status', 'taxonomy-tidy' ); ?></th><th scope="col"><?php esc_html_e( 'Restore', 'taxonomy-tidy' ); ?></th></tr></thead><tbody>
 			<?php foreach ( $batches as $batch ) : ?>
 				<?php
 				$summary        = json_decode( $batch->summary, true );
@@ -619,6 +654,9 @@ else :
 				<?php endif; ?>
 			<?php endforeach; ?>
 			</tbody></table></div>
+			<?php if ( $older_url ) : ?>
+				<p class="tt-list-more"><a class="button tt-secondary-button" href="<?php echo esc_url( $older_url ); ?>"><?php esc_html_e( 'Older changes', 'taxonomy-tidy' ); ?></a></p>
+			<?php endif; ?>
 		<?php endif; ?>
 		<?php
 		$this->page_footer();
@@ -645,19 +683,18 @@ else :
 		$this->page_footer();
 	}
 
-	/** Show a settings or operation notice. */
+	/** Show a short-lived status message created by a nonce-protected redirect. */
 	private function notice() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This is a sanitized, escaped status message after a nonce-protected POST redirect.
-		if ( empty( $_GET['notice'] ) ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This short-lived token is created only after a nonce-protected POST and is bound to the current user.
+		$token = isset( $_GET['notice_token'] ) ? sanitize_text_field( wp_unslash( $_GET['notice_token'] ) ) : '';
+		$state = $token ? get_transient( 'taxonomy_tidy_notice_' . $token ) : false;
+		if ( ! is_array( $state ) || empty( $state['message'] ) || get_current_user_id() !== (int) $state['user_id'] ) {
 			return;
 		}
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This only styles the sanitized status message from a nonce-protected redirect.
-		$type = isset( $_GET['notice_type'] ) && 'error' === sanitize_key( wp_unslash( $_GET['notice_type'] ) ) ? 'error' : 'success';
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The decoded message is sanitized below and escaped when rendered.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This is a sanitized, escaped status message from a nonce-protected redirect.
-		$message = sanitize_text_field( wp_unslash( $_GET['notice'] ) );
+		delete_transient( 'taxonomy_tidy_notice_' . $token );
+		$type = 'error' === $state['type'] ? 'error' : 'success';
 		?>
-		<div class="notice notice-<?php echo esc_attr( $type ); ?> is-dismissible"><p><?php echo esc_html( $message ); ?></p></div>
+		<div class="notice notice-<?php echo esc_attr( $type ); ?> is-dismissible"><p><?php echo esc_html( $state['message'] ); ?></p></div>
 		<?php
 	}
 
@@ -678,7 +715,11 @@ else :
 			),
 		);
 		?>
-		<div class="wrap tt-wrap"><div class="tt-brand"><span class="tt-brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" focusable="false"><path d="M18 3.8 30.2 11v14L18 32.2 5.8 25V11L18 3.8Z"/><path d="m12.2 18.2 3.8 3.8 8-9"/></svg></span><span><strong><?php esc_html_e( 'Taxonomy Tidy', 'taxonomy-tidy' ); ?></strong><small><?php esc_html_e( 'Safe term cleanup', 'taxonomy-tidy' ); ?></small></span></div>
+		<div class="wrap tt-wrap">
+		<?php
+		if ( ! Schema::is_ready() ) :
+			?>
+			<div class="notice notice-error"><p><?php esc_html_e( 'Taxonomy Tidy could not create its local audit tables, so term changes are unavailable. Check that the database user can create tables, then deactivate and reactivate the plugin to retry.', 'taxonomy-tidy' ); ?></p></div><?php endif; ?><div class="tt-brand"><span class="tt-brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" focusable="false"><path d="M18 3.8 30.2 11v14L18 32.2 5.8 25V11L18 3.8Z"/><path d="m12.2 18.2 3.8 3.8 8-9"/></svg></span><span><strong><?php esc_html_e( 'Taxonomy Tidy', 'taxonomy-tidy' ); ?></strong><small><?php esc_html_e( 'Safe term cleanup', 'taxonomy-tidy' ); ?></small></span></div>
 			<nav class="tt-tabs" aria-label="<?php esc_attr_e( 'Taxonomy Tidy pages', 'taxonomy-tidy' ); ?>">
 			<?php
 			foreach ( $tabs as $key => $tab ) :

@@ -99,8 +99,17 @@ class Schema {
 
 	/** Ensure this site has the current schema, including on network-activated installs. */
 	public static function maybe_upgrade() {
-		if ( self::VERSION !== get_option( self::OPTION ) ) {
-			self::install();
+		if ( self::is_ready() || get_transient( 'taxonomy_tidy_schema_retry' ) ) {
+			return;
 		}
+		// Throttle retries so a database that cannot create tables does not rerun dbDelta on every request.
+		if ( ! self::install() ) {
+			set_transient( 'taxonomy_tidy_schema_retry', 1, HOUR_IN_SECONDS );
+		}
+	}
+
+	/** Report whether this site has the tables this plugin version expects. */
+	public static function is_ready() {
+		return self::VERSION === get_option( self::OPTION );
 	}
 }

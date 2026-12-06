@@ -141,7 +141,7 @@ class Actions {
 			$this->redirect_notice( $result->get_error_message(), 'error' );
 		}
 		/* translators: %s is the unique identifier for the saved audit batch. */
-		$message = sprintf( __( 'Change saved. Batch ID: %s. Review it in Activity to export or roll it back.', 'taxonomy-tidy' ), $result['batch_uuid'] );
+		$message = sprintf( __( 'Change saved. Batch ID: %s. Export or roll back the change from the list below.', 'taxonomy-tidy' ), $result['batch_uuid'] );
 		$this->redirect_notice( $message, 'success', 'taxonomy-tidy-activity' );
 	}
 
@@ -158,9 +158,10 @@ class Actions {
 		if ( ! in_array( $mode, array( 'merge', 'delete' ), true ) || ! is_array( $scan ) || get_current_user_id() !== (int) $scan['user_id'] || empty( $scan['report'][ $taxonomy ] ) ) {
 			$this->redirect_notice( __( 'The scan report expired or no longer matches this selection. Run the scan again.', 'taxonomy-tidy' ), 'error' );
 		}
-		$report    = $scan['report'][ $taxonomy ];
-		$items     = array();
-		$redirects = 'merge' === $mode && isset( $_POST['create_redirects'] ) && is_scalar( $_POST['create_redirects'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['create_redirects'] ) );
+		$report      = $scan['report'][ $taxonomy ];
+		$items       = array();
+		$assignments = 0;
+		$redirects   = 'merge' === $mode && isset( $_POST['create_redirects'] ) && is_scalar( $_POST['create_redirects'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['create_redirects'] ) );
 		if ( 'merge' === $mode ) {
 			$selected = $this->posted_id_list( 'merge_groups', true );
 			if ( isset( $_POST['review_group'] ) && is_scalar( $_POST['review_group'] ) ) {
@@ -192,11 +193,22 @@ class Actions {
 					if ( $source_id === $target_id ) {
 						continue;
 					}
-					$preview = Audit::preview( 'merge', $taxonomy, $source_id, $target_id, '', '', array( 'create_redirects' => $redirects, 'include_objects' => false ) );
+					$preview = Audit::preview(
+						'merge',
+						$taxonomy,
+						$source_id,
+						$target_id,
+						'',
+						'',
+						array(
+							'create_redirects' => $redirects,
+							'include_objects'  => false,
+						)
+					);
 					if ( is_wp_error( $preview ) ) {
 						$this->redirect_notice( $preview->get_error_message(), 'error' );
 					}
-					$items[] = array(
+					$items[]      = array(
 						'action'           => 'merge',
 						'taxonomy'         => $taxonomy,
 						'source_id'        => $source_id,
@@ -204,6 +216,7 @@ class Actions {
 						'create_redirects' => $redirects,
 						'fingerprint'      => Audit::impact_fingerprint( $preview ),
 					);
+					$assignments += (int) $preview['object_count'];
 				}
 			}
 		} else {
@@ -220,7 +233,7 @@ class Actions {
 				if ( is_wp_error( $preview ) ) {
 					$this->redirect_notice( $preview->get_error_message(), 'error' );
 				}
-				$items[] = array(
+				$items[]      = array(
 					'action'           => 'delete',
 					'taxonomy'         => $taxonomy,
 					'source_id'        => $source_id,
@@ -228,7 +241,12 @@ class Actions {
 					'create_redirects' => false,
 					'fingerprint'      => Audit::impact_fingerprint( $preview ),
 				);
+				$assignments += (int) $preview['object_count'];
 			}
+		}
+		if ( $assignments > Audit::max_assignments() ) {
+			$limit_error = Audit::workload_error( $assignments );
+			$this->redirect_notice( $limit_error->get_error_message(), 'error' );
 		}
 		if ( count( $items ) > 100 ) {
 			$this->redirect_notice( __( 'One batch can contain up to 100 term changes. Select fewer groups or terms and review the remaining items in another batch.', 'taxonomy-tidy' ), 'error' );
@@ -274,7 +292,18 @@ class Actions {
 		}
 		$previews = array();
 		foreach ( $state['items'] as $item ) {
-			$preview = Audit::preview( $item['action'], $item['taxonomy'], $item['source_id'], $item['target_id'], '', '', array( 'create_redirects' => ! empty( $item['create_redirects'] ), 'include_objects' => false ) );
+			$preview = Audit::preview(
+				$item['action'],
+				$item['taxonomy'],
+				$item['source_id'],
+				$item['target_id'],
+				'',
+				'',
+				array(
+					'create_redirects' => ! empty( $item['create_redirects'] ),
+					'include_objects'  => false,
+				)
+			);
 			if ( is_wp_error( $preview ) || ! hash_equals( $item['fingerprint'], Audit::impact_fingerprint( $preview ) ) ) {
 				delete_transient( 'taxonomy_tidy_bulk_preview_' . $token );
 				$this->redirect_notice( __( 'At least one term or assignment changed after this review. Run the scan and prepare a new batch preview.', 'taxonomy-tidy' ), 'error' );
@@ -287,7 +316,7 @@ class Actions {
 			$this->redirect_notice( $result->get_error_message(), 'error', 'taxonomy-tidy-activity' );
 		}
 		/* translators: %s is the unique identifier for the saved audit batch. */
-		$message = sprintf( __( 'Batch saved. Batch ID: %s. Review Activity to export or roll back all changes together.', 'taxonomy-tidy' ), $result['batch_uuid'] );
+		$message = sprintf( __( 'Batch saved. Batch ID: %s. Export or roll back all changes from the list below.', 'taxonomy-tidy' ), $result['batch_uuid'] );
 		$this->redirect_notice( $message, 'success', 'taxonomy-tidy-activity' );
 	}
 
@@ -391,22 +420,39 @@ class Actions {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Only an administrator can export the activity report.', 'taxonomy-tidy' ) );
 		}
-		$rows   = Audit::export_rows();
 		$format = isset( $_POST['format'] ) ? sanitize_key( wp_unslash( $_POST['format'] ) ) : 'csv';
 		nocache_headers();
 		if ( 'json' === $format ) {
 			header( 'Content-Type: application/json; charset=utf-8' );
 			header( 'Content-Disposition: attachment; filename=taxonomy-tidy-audit.json' );
-			echo wp_json_encode( $rows, JSON_PRETTY_PRINT );
+			echo '[';
+			$first  = true;
+			$before = 0;
+			do {
+				$page   = Audit::export_page( $before );
+				$before = (int) $page['next'];
+				foreach ( $page['rows'] as $row ) {
+					echo ( $first ? "\n" : ",\n" ) . wp_json_encode( $row, JSON_PRETTY_PRINT );
+					$first = false;
+				}
+			} while ( $before );
+			echo "\n]\n";
 			exit;
 		}
 		header( 'Content-Type: text/csv; charset=utf-8' );
 		header( 'Content-Disposition: attachment; filename=taxonomy-tidy-audit.csv' );
 		$output = fopen( 'php://output', 'w' );
 		if ( $output ) {
-			if ( ! empty( $rows ) ) {
-				fputcsv( $output, array_keys( $rows[0] ) );
-				foreach ( $rows as $row ) {
+			$before         = 0;
+			$header_written = false;
+			do {
+				$page   = Audit::export_page( $before );
+				$before = (int) $page['next'];
+				foreach ( $page['rows'] as $row ) {
+					if ( ! $header_written ) {
+						fputcsv( $output, array_keys( $row ) );
+						$header_written = true;
+					}
 					$safe_row = array();
 					foreach ( $row as $value ) {
 						$value = (string) $value;
@@ -417,21 +463,30 @@ class Actions {
 					}
 					fputcsv( $output, $safe_row );
 				}
-			}
+			} while ( $before );
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- This is the response stream (php://output), not a filesystem file.
 			fclose( $output );
 		}
 		exit;
 	}
 
-	/** Redirect with a short-lived, escaped notice. */
+	/** Redirect with a short-lived, escaped notice bound to the current user. */
 	private function redirect_notice( $message, $type, $page = 'taxonomy-tidy' ) {
+		$token = wp_generate_password( 20, false, false );
+		set_transient(
+			'taxonomy_tidy_notice_' . $token,
+			array(
+				'user_id' => get_current_user_id(),
+				'message' => (string) $message,
+				'type'    => 'error' === $type ? 'error' : 'success',
+			),
+			5 * MINUTE_IN_SECONDS
+		);
 		wp_safe_redirect(
 			add_query_arg(
 				array(
-					'page'        => $page,
-					'notice'      => $message,
-					'notice_type' => sanitize_key( $type ),
+					'page'         => $page,
+					'notice_token' => $token,
 				),
 				admin_url( 'admin.php' )
 			)

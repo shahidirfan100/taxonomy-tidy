@@ -1,0 +1,12 @@
+{
+	"name": "taxonomy-tidy-development",
+	"private": true,
+	"description": "Local and CI tooling for Taxonomy Tidy listing screenshots.",
+	"license": "GPL-2.0-or-later",
+	"devDependencies": {
+		"playwright": "1.65.2"
+	},
+	"scripts": {
+		"screenshots": "node tests/capture-screenshots.mjs"
+	}
+}
