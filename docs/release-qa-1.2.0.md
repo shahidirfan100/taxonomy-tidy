@@ -50,6 +50,12 @@ The publish workflow only runs after the GitHub release exists for the version,
 which the release workflow creates only after this workflow passes.
 
 
+## GitHub Actions evidence
+
+- **Plugin checks** on `edc8e74`: [run 47654451581](https://github.com/shahidirfan100/taxonomy-tidy/actions/runs/47654451581) — PHP 7.4/8.5 syntax, PHPCS, static checks, strict Plugin Check, WordPress latest integration, and WordPress 6.4 integration all succeeded.
+- **Listing screenshots** on `edc8e74`: [run 47654451671](https://github.com/shahidirfan100/taxonomy-tidy/actions/runs/47654451671) — captured the four PNGs from a real wp-env install with Playwright; those artifact files are the committed `wordpress-org-assets/screenshot-1..4.png`.
+- The captures hide the WordPress admin bar/footer, disable admin view transitions, and size the viewport to the page, so there is no cross-fade ghosting and no white strip beside the fixed menu. Seeding removes leftover test terms and resets the audit tables, so the Activity screen shows only the demo merge.
+
 ## Release notes for users
 
 See the 1.2.0 changelog in `readme.txt`. The one behavior change is the default
