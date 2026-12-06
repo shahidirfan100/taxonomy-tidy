@@ -13,6 +13,9 @@ if ( $admin ) {
 	wp_set_current_user( (int) $admin->ID );
 }
 
+update_option( 'blogname', 'Northwind Studio' );
+update_option( 'blogdescription', 'Ideas, releases, and field notes' );
+
 global $wpdb;
 
 foreach ( array( 'relationships', 'routes', 'operations', 'batches' ) as $suffix ) {
@@ -42,6 +45,25 @@ foreach ( $demo_terms as $taxonomy => $names ) {
 	foreach ( $names as $name ) {
 		while ( $term = get_term_by( 'name', $name, $taxonomy ) ) {
 			wp_delete_term( (int) $term->term_id, $taxonomy );
+		}
+	}
+}
+
+// Remove any terms a failed test run may have left behind.
+foreach ( array( 'category', 'post_tag' ) as $taxonomy ) {
+	$existing_terms = get_terms(
+		array(
+			'taxonomy'   => $taxonomy,
+			'hide_empty' => false,
+			'fields'     => 'all',
+		)
+	);
+	if ( is_wp_error( $existing_terms ) ) {
+		continue;
+	}
+	foreach ( $existing_terms as $existing_term ) {
+		if ( 0 === strpos( $existing_term->name, 'TT ' ) || 0 === strpos( $existing_term->name, 'TT-' ) ) {
+			wp_delete_term( (int) $existing_term->term_id, $taxonomy );
 		}
 	}
 }

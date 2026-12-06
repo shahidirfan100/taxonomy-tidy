@@ -22,6 +22,26 @@ const context = await browser.newContext({
 const page = await context.newPage();
 page.setDefaultTimeout(timeout);
 
+// WordPress 7.x cross-fades admin navigations with the View Transitions API.
+// Disable it so a screenshot never catches two pages at once, and keep motion
+// settled for a stable capture.
+await page.emulateMedia({ reducedMotion: 'reduce' });
+await context.addInitScript(() => {
+	const style = document.createElement('style');
+	style.textContent =
+		'@view-transition { navigation: none !important; }' +
+		'::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }' +
+		'#wpadminbar, #wpfooter { display: none !important; }' +
+		'html.wp-toolbar { padding-top: 0 !important; }' +
+		'#adminmenuwrap, #adminmenuback { top: 0 !important; }';
+	const attach = () => (document.head || document.documentElement).appendChild(style);
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', attach);
+	} else {
+		attach();
+	}
+});
+
 const consoleErrors = [];
 page.on('console', (message) => {
 	if (message.type() === 'error') consoleErrors.push(message.text());
@@ -29,8 +49,26 @@ page.on('console', (message) => {
 page.on('pageerror', (error) => consoleErrors.push(error.message));
 
 async function capture(name) {
-	await page.evaluate(() => document.fonts.ready);
+	await page.evaluate(async () => {
+		if (document.fonts && document.fonts.ready) await document.fonts.ready;
+		if (document.getAnimations) {
+			await Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {})));
+		}
+	});
+	await page.waitForTimeout(400);
+
+	// Fixed admin menus only cover the viewport, which leaves a white strip in a
+	// tall full-page shot. Size the viewport to the page for the capture.
+	const pageHeight = await page.evaluate(() =>
+		Math.ceil(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight))
+	);
+	const captureHeight = Math.min(Math.max(pageHeight, 900), 4000);
+	if (captureHeight !== 900) {
+		await page.setViewportSize({ width: 1600, height: captureHeight });
+		await page.waitForTimeout(250);
+	}
 	await page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true });
+	await page.setViewportSize({ width: 1600, height: 900 });
 	console.log(`captured ${outDir}/${name}.png (${page.url()})`);
 }
 
@@ -73,6 +111,9 @@ try {
 		page.waitForURL(/page=taxonomy-tidy-activity/, { timeout }),
 		page.click('.tt-apply-form button[type="submit"]'),
 	]);
+	await page.waitForSelector('.tt-activity-table');
+	// Reload without the one-use notice token so the history itself is the focus.
+	await page.goto(`${base}/wp-admin/admin.php?page=taxonomy-tidy-activity`, { waitUntil: 'domcontentloaded' });
 	await page.waitForSelector('.tt-activity-table');
 	await capture('screenshot-3');
 
