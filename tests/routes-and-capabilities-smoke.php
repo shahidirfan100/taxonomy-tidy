@@ -9,6 +9,8 @@ use TaxonomyTidy\Routes;
 use TaxonomyTidy\Scanner;
 use TaxonomyTidy\Taxonomy_Service;
 
+require_once __DIR__ . '/helpers.php';
+
 $taxonomy      = 'category';
 $created_terms = array();
 $post_id       = 0;
@@ -34,18 +36,7 @@ if ( ! \TaxonomyTidy\Schema::is_ready() ) {
 }
 
 try {
-	$admin_ids = get_users(
-		array(
-			'role'   => 'administrator',
-			'number' => 1,
-			'fields' => 'ID',
-		)
-	);
-	if ( empty( $admin_ids ) ) {
-		throw new RuntimeException( 'No administrator user is available for the route check.' );
-	}
-	$admin_id = (int) $admin_ids[0];
-	wp_set_current_user( $admin_id );
+	$admin_id = taxonomy_tidy_test_admin();
 
 	$suffix = wp_generate_password( 8, false, false );
 	global $wpdb;

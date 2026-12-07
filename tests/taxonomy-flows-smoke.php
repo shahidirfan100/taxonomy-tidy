@@ -3,6 +3,8 @@
  * Smoke-check scan detection, a reviewed merge, rollback, and the workload guard.
  */
 
+require_once __DIR__ . '/helpers.php';
+
 $taxonomy = 'category';
 $source_id = 0;
 $target_id = 0;
@@ -18,17 +20,7 @@ function taxonomy_tidy_smoke_zero_limit() {
 }
 
 try {
-	$admin_ids = get_users(
-		array(
-			'role'   => 'administrator',
-			'number' => 1,
-			'fields' => 'ID',
-		)
-	);
-	if ( empty( $admin_ids ) ) {
-		throw new RuntimeException( 'No administrator user is available for the flow check.' );
-	}
-	wp_set_current_user( (int) $admin_ids[0] );
+	taxonomy_tidy_test_admin();
 
 	$suffix = wp_generate_password( 8, false, false );
 
@@ -94,6 +86,19 @@ try {
 	$preview = \TaxonomyTidy\Audit::preview( 'merge', $taxonomy, $source_id, $target_id, '', '', array( 'include_objects' => false ) );
 	if ( is_wp_error( $preview ) ) {
 		throw new RuntimeException( $preview->get_error_message() );
+	}
+	$single_preview = \TaxonomyTidy\Audit::preview( 'merge', $taxonomy, $source_id, $target_id );
+	if ( is_wp_error( $single_preview ) ) {
+		throw new RuntimeException( $single_preview->get_error_message() );
+	}
+	if ( ! empty( $preview['objects'] ) ) {
+		throw new RuntimeException( 'Bulk preview unexpectedly included affected objects.' );
+	}
+	if ( empty( $single_preview['objects'] ) ) {
+		throw new RuntimeException( 'Single preview did not include its affected object sample.' );
+	}
+	if ( \TaxonomyTidy\Audit::impact_fingerprint( $preview ) !== \TaxonomyTidy\Audit::impact_fingerprint( $single_preview ) ) {
+		throw new RuntimeException( 'Omitting object samples changed the impact fingerprint.' );
 	}
 	$applied = \TaxonomyTidy\Audit::apply_batch( array( $preview ) );
 	if ( is_wp_error( $applied ) ) {

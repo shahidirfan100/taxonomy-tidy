@@ -5,14 +5,7 @@
 
 define( 'WP_UNINSTALL_PLUGIN', true );
 
-function taxonomy_tidy_uninstall_tables() {
-	global $wpdb;
-	$tables = array();
-	foreach ( array( 'batches', 'operations', 'relationships', 'routes' ) as $suffix ) {
-		$tables[ $suffix ] = $wpdb->prefix . 'taxonomy_tidy_' . $suffix;
-	}
-	return $tables;
-}
+require_once __DIR__ . '/helpers.php';
 
 if ( ! \TaxonomyTidy\Schema::is_ready() ) {
 	\TaxonomyTidy\Schema::install();
@@ -21,7 +14,7 @@ update_option( 'taxonomy_tidy_settings', array( 'delete_data_on_uninstall' => fa
 delete_transient( 'taxonomy_tidy_schema_retry' );
 
 global $wpdb;
-foreach ( taxonomy_tidy_uninstall_tables() as $table ) {
+foreach ( taxonomy_tidy_test_tables() as $table ) {
 	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) !== $table ) {
 		throw new RuntimeException( "Audit table missing before uninstall: {$table}" );
 	}
@@ -29,7 +22,7 @@ foreach ( taxonomy_tidy_uninstall_tables() as $table ) {
 
 require dirname( __DIR__ ) . '/uninstall.php';
 
-foreach ( taxonomy_tidy_uninstall_tables() as $table ) {
+foreach ( taxonomy_tidy_test_tables() as $table ) {
 	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) !== $table ) {
 		throw new RuntimeException( "Default uninstall removed the audit table: {$table}" );
 	}

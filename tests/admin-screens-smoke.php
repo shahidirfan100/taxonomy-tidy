@@ -8,6 +8,8 @@ use TaxonomyTidy\Admin;
 use TaxonomyTidy\Audit;
 use TaxonomyTidy\Scanner;
 
+require_once __DIR__ . '/helpers.php';
+
 $taxonomy  = 'category';
 $source_id = 0;
 $target_id = 0;
@@ -34,17 +36,7 @@ if ( ! \TaxonomyTidy\Schema::is_ready() ) {
 }
 
 try {
-	$admin_ids = get_users(
-		array(
-			'role'   => 'administrator',
-			'number' => 1,
-			'fields' => 'ID',
-		)
-	);
-	if ( empty( $admin_ids ) ) {
-		throw new RuntimeException( 'No administrator user is available for the screen check.' );
-	}
-	wp_set_current_user( (int) $admin_ids[0] );
+	taxonomy_tidy_test_admin();
 
 	$suffix = wp_generate_password( 8, false, false );
 
