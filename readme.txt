@@ -4,7 +4,7 @@ Tags: taxonomy, categories, tags, terms, cleanup
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -85,6 +85,10 @@ It is stored in local database tables for the current site. It remains available
 4. Settings for taxonomy visibility, merge redirects, and uninstall data handling.
 
 == Changelog ==
+
+= 1.2.1 =
+* Updated the tested WordPress version to 7.2 after compatibility checks.
+* Added a walkthrough for reviewing, merging and rolling back duplicate categories.
 
 = 1.2.0 =
 * Scan large taxonomies with a stable cursor instead of skipping rows by offset.
