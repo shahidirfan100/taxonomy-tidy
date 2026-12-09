@@ -90,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        core: [ 'latest', '6.4' ]
+        core: [ '7.2', '6.4' ]
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -102,19 +102,14 @@ jobs:
         run: npm install --global @wordpress/env
       - name: Configure test site
         run: |
-          if [ "${{ matrix.core }}" = "latest" ]; then
-            cat > .wp-env.json <<'JSON'
-          {"core":null,"phpVersion":"8.2","plugins":["."],"config":{"WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"SCRIPT_DEBUG":true}}
-          JSON
-          else
-            cat > .wp-env.json <<JSON
+          cat > .wp-env.json <<JSON
           {"core":"WordPress/WordPress#${{ matrix.core }}","phpVersion":"8.2","plugins":["."],"config":{"WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"SCRIPT_DEBUG":true}}
           JSON
-          fi
       - name: Start WordPress
         run: wp-env start
       - name: Confirm the plugin is installed and active
         run: |
+          wp-env run cli wp core version
           wp-env run cli wp plugin activate taxonomy-tidy
           wp-env run cli wp plugin is-active taxonomy-tidy
       - name: Feature, dashboard, route, capability, and export checks
