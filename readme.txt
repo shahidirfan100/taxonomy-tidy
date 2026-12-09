@@ -14,6 +14,12 @@ Review duplicate and empty terms, preview bulk changes, and restore batches. Opt
 
 Taxonomy Tidy helps site owners and agencies review categories, tags, WooCommerce terms, and other registered taxonomies before cleaning them up.
 
+= Video walkthrough =
+
+Review a duplicate category merge, apply it, and see how to roll back the same batch.
+
+https://www.youtube.com/watch?v=WyVrKl5jqSI
+
 The scan is read-only. It reports:
 
 * Repeated term labels within the same taxonomy.
