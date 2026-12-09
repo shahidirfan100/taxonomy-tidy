@@ -38,3 +38,9 @@ names, hooks, and table schema are frozen for audit releases.
 - Cloud accounts, remote analytics, or telemetry: conflicts with the site-local promise and adds a privacy surface.
 - Automatic audit pruning: it would delete the only rollback record.
 - Renaming the product, slug, text domain, hooks, options, or tables inside an audit release.
+
+## WordPress 7.2 compatibility and next audit priority
+
+[Term Management Tools](https://wordpress.org/plugins/term-management-tools/): Term Management Tools offers bulk merge and hierarchy changes. Prioritize preview accuracy and recoverability; record impacted term relationships before bulk operations and demonstrate preserved counts on large hierarchical fixtures.
+
+Keep WordPress compatibility claims tied to the exact release and checkout exercised by GitHub Actions. Runtime, security, and performance evidence should be reported separately.
