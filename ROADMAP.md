@@ -1,5 +1,35 @@
 # Roadmap
 
+## WordPress.org priorities for 12 December 2026
+
+GitHub readme stable tag **1.2.1**. [Directory snapshot](https://wordpress.org/plugins/taxonomy-tidy/) **1.2.1**, fewer than 10 active installations.
+
+Show agencies the relationships that will change and how to recover a reviewed batch. Automatic tagging serves a different user need.
+
+### Alternatives a user might consider
+
+| Directory listing | Documented workflow | Active installs |
+| --- | --- | --- |
+| [Listing](https://wordpress.org/plugins/term-management-tools/) | Term Management Tools offers bulk merging and hierarchy changes. | 10,000+ |
+| [Listing](https://wordpress.org/plugins/simple-tags/) | PublishPress Taxonomies covers management, automatic tagging and taxonomy organization. | 40,000+ |
+
+These are published descriptions and rounded install bands observed on the review date. They do not measure search position or comparative performance.
+
+### Next two decisions
+
+1. **First release check** — Build a read-only rollback preview before expanding bulk operations. Compare the proposed relationship counts with the restored snapshot. Require intervening edits to be identified before confirmation.
+2. **Next milestone** — Measure 1,000, 10,000 and 50,000 terms while respecting the 20,000-assignment limit. Test a hierarchical category and a custom taxonomy. Check redirects after recovery.
+
+### Listing experiment
+
+- **Proposed short description** — Preview duplicate tags and empty categories, review affected content and restore a cleanup batch from local history.
+- **First screenshot** — Use two similar tags on overlapping posts. Show the unique affected count, merge preview and Activity entry in sequence.
+- **FAQ to answer** — What happens if someone edits a term after the merge?
+
+Record the first 20 WordPress.org results for “WordPress merge duplicate tags undo” in the same locale each week for eight weeks. Record absence as outside the first 20. Keep the slug fixed. Compare four weeks before and after the description change, log release dates and track the public install band. Treat 10+ active installs as a planning target, not a prediction. If visibility improves without a band change, observe five first-time users attempting the pictured task before adding features.
+
+## Previous plan and supporting evidence
+
 Source: `docs/product-and-build-plan.md` (2026-10-29) plus the 1.2.0 code audit.
 The product stays local, preview-first, and reversible. Slug, text domain, option
 names, hooks, and table schema are frozen for audit releases.
@@ -38,9 +68,3 @@ names, hooks, and table schema are frozen for audit releases.
 - Cloud accounts, remote analytics, or telemetry: conflicts with the site-local promise and adds a privacy surface.
 - Automatic audit pruning: it would delete the only rollback record.
 - Renaming the product, slug, text domain, hooks, options, or tables inside an audit release.
-
-## WordPress 7.2 compatibility and next audit priority
-
-[Term Management Tools](https://wordpress.org/plugins/term-management-tools/): Term Management Tools offers bulk merge and hierarchy changes. Prioritize preview accuracy and recoverability; record impacted term relationships before bulk operations and demonstrate preserved counts on large hierarchical fixtures.
-
-Keep WordPress compatibility claims tied to the exact release and checkout exercised by GitHub Actions. Runtime, security, and performance evidence should be reported separately.
