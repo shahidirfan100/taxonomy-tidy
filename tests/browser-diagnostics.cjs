@@ -75,6 +75,7 @@ async function inspect(context, label, execute, expected = () => false) {
 async function responsive(page, selector, stage) {
     const root = page.locator(selector).first();
     await root.waitFor({ state: 'visible' });
+    const measurements = [];
     for (const viewport of viewports) {
         await page.setViewportSize(viewport);
         await page.evaluate(() => document.fonts.ready);
@@ -85,8 +86,11 @@ async function responsive(page, selector, stage) {
                 return bounds.width > 0 && (bounds.left < -2 || bounds.right > innerWidth + 2) &&
                     !node.closest('.tt-table-wrap');
             }).slice(0, 12).map(node => ({ tag: node.tagName, className: String(node.className), name: node.getAttribute('name') }));
-            return { viewport: innerWidth, scroll: document.documentElement.scrollWidth, left: box.left, right: box.right, outside };
+            const style = getComputedStyle(element);
+            return { viewport: innerWidth, scroll: document.documentElement.scrollWidth, left: box.left, right: box.right, fontSize: style.fontSize, color: style.color, outside };
         });
+        measurements.push(geometry);
+        await fs.writeFile(path.join(out, stage + '-geometry.json'), JSON.stringify(measurements, null, 2));
         assert.ok(geometry.scroll <= geometry.viewport + 2 && geometry.left >= -2 && geometry.right <= geometry.viewport + 2,
             stage + ': layout overflow at ' + viewport.width + ': ' + JSON.stringify(geometry));
         await page.screenshot({ path: path.join(out, stage + '-' + viewport.width + '.png'), fullPage: true });

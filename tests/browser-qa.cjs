@@ -27,8 +27,12 @@ async function login(page, user, destination) {
             page.setDefaultTimeout(30000);
             assert.equal((await login(page, 'admin', dashboard)).status(), 200);
             await page.locator('.tt-scan-form').waitFor();
+            assert.ok(responses.some(r => r.status === 200 && r.url.includes('/wp-content/plugins/taxonomy-tidy/assets/css/admin.css')), 'Plugin admin stylesheet was not loaded');
+            assert.ok(await page.locator('.tt-wrap').evaluate(el => getComputedStyle(el).getPropertyValue('--tt-ink').trim()), 'Plugin stylesheet has no computed theme token');
             await measure(page, 'dashboard');
             await responsive(page, '.tt-wrap', 'taxonomy-dashboard');
+            // Select the seeded category explicitly; scanning all taxonomies produces two distinct merge tables.
+            await page.locator('#tt-scan-taxonomy').selectOption('category');
             await Promise.all([
                 page.waitForURL(/scan=/),
                 page.locator('.tt-scan-form button[type="submit"]').click(),
