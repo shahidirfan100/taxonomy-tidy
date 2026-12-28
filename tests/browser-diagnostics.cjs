@@ -83,9 +83,8 @@ async function responsive(page, selector, stage) {
             const box = element.getBoundingClientRect();
             const outside = [...element.querySelectorAll('*')].filter(node => {
                 const bounds = node.getBoundingClientRect();
-                return bounds.width > 0 && (bounds.left < -2 || bounds.right > innerWidth + 2) &&
-                    !node.closest('.tt-table-wrap');
-            }).slice(0, 12).map(node => ({ tag: node.tagName, className: String(node.className), name: node.getAttribute('name') }));
+                return bounds.width > 0 && (bounds.left < -2 || bounds.right > innerWidth + 2);
+            }).slice(0, 12).map(node => ({ tag: node.tagName, className: String(node.className), name: node.getAttribute('name'), position: getComputedStyle(node).position, scrollTable: Boolean(node.closest('.tt-table-wrap')) }));
             const style = getComputedStyle(element);
             return { viewport: innerWidth, scroll: document.documentElement.scrollWidth, left: box.left, right: box.right, fontSize: style.fontSize, color: style.color, outside };
         });

@@ -55,7 +55,7 @@
 .tt-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .tt-section-heading h2, .tt-section > h2 { margin: 4px 0 0; font-size: 19px; }
 .tt-section-heading code { padding: 4px 8px; border-radius: 4px; color: #374b45; background: var(--tt-subtle); }
-.tt-table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid #dbe3df; border-radius: 5px; }
+.tt-table-wrap { position: relative; min-width: 0; max-width: 100%; overflow-x: auto; border: 1px solid #dbe3df; border-radius: 5px; }
 .tt-table { min-width: 680px; border: 0; border-spacing: 0; }
 .tt-table th { padding: 12px 12px; color: #314a41; font-size: 12px; font-weight: 600; }
 .tt-table td { padding: 12px 12px; vertical-align: top; color: #253531; }
@@ -179,6 +179,7 @@
 	.tt-export-form { align-self: flex-start; }
 	.tt-section { padding: 16px; }
 	.tt-bulk-toolbar { align-items: stretch; flex-direction: column; }
+	.tt-redirect-setting { flex: 0 1 auto; min-width: 0; }
 	.tt-bulk-toolbar button { align-self: flex-start; }
 }
 
