@@ -80,7 +80,12 @@ async function responsive(page, selector, stage) {
         await page.evaluate(() => document.fonts.ready);
         const geometry = await root.evaluate(element => {
             const box = element.getBoundingClientRect();
-            return { viewport: innerWidth, scroll: document.documentElement.scrollWidth, left: box.left, right: box.right };
+            const outside = [...element.querySelectorAll('*')].filter(node => {
+                const bounds = node.getBoundingClientRect();
+                return bounds.width > 0 && (bounds.left < -2 || bounds.right > innerWidth + 2) &&
+                    !node.closest('.tt-table-wrap');
+            }).slice(0, 12).map(node => ({ tag: node.tagName, className: String(node.className), name: node.getAttribute('name') }));
+            return { viewport: innerWidth, scroll: document.documentElement.scrollWidth, left: box.left, right: box.right, outside };
         });
         assert.ok(geometry.scroll <= geometry.viewport + 2 && geometry.left >= -2 && geometry.right <= geometry.viewport + 2,
             stage + ': layout overflow at ' + viewport.width + ': ' + JSON.stringify(geometry));

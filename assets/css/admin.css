@@ -174,7 +174,8 @@
 	.tt-scan-form { align-items: stretch; }
 	.tt-scan-form select { flex: 1; min-width: 0; max-width: none; }
 	.tt-find-form { width: 100%; flex-wrap: wrap; }
-	.tt-find-form label { flex: 1 1 160px; }
+	.tt-find-form label { flex: 1 1 160px; min-width: 0; }
+	.tt-find-form input, .tt-find-form select { min-width: 0; width: 100%; max-width: 100%; }
 	.tt-export-form { align-self: flex-start; }
 	.tt-section { padding: 16px; }
 	.tt-bulk-toolbar { align-items: stretch; flex-direction: column; }
@@ -185,7 +186,8 @@
 	.tt-tabs { gap: 15px; }
 	.tt-metrics, .tt-impact-grid { grid-template-columns: 1fr; }
 	.tt-metric { min-height: auto; }
-	.tt-scan-form, .tt-search-form { align-items: stretch; flex-direction: column; }
+	.tt-scan-form, .tt-search-form, .tt-find-form { align-items: stretch; flex-direction: column; }
+	.tt-find-form label { flex: 0 0 auto; width: 100%; }
 	.tt-scan-form select, .tt-search-form input { width: 100%; max-width: none; }
 	.tt-change-summary { align-items: flex-start; flex-direction: column; }
 	.tt-summary-arrow { transform: rotate(90deg); }
