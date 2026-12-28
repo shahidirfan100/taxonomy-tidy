@@ -68,3 +68,8 @@ names, hooks, and table schema are frozen for audit releases.
 - Cloud accounts, remote analytics, or telemetry: conflicts with the site-local promise and adds a privacy surface.
 - Automatic audit pruning: it would delete the only rollback record.
 - Renaming the product, slug, text domain, hooks, options, or tables inside an audit release.
+
+## Browser QA release gate (December 2026)
+
+- Require real Chrome browser flow checks for scan, merge preview, apply, rollback, settings persistence, invalid nonce, subscriber denial and front-end asset scoping; 320/390/768/1440 px checks, DevTools metrics, network and console error gates, trace/screenshot artifacts. Run the original integration tests plus the declared minimum PHP 7.4 and a modern PHP 8.4 combination.
+- Preserve the existing GitHub release workflow's exact-commit CI dependency. A failed browser step blocks release; retain diagnostics for investigation and confirm a green rerun before merging. These tests are isolated fixtures, not production performance benchmarks or a complete accessibility audit.
