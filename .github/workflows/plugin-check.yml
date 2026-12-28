@@ -84,13 +84,21 @@ jobs:
           strict: true
 
   integration:
-    name: WordPress ${{ matrix.core }} integration
+    name: WordPress ${{ matrix.core }} / PHP ${{ matrix.php }} integration
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        core: [ '7.2', '6.4' ]
+        include:
+          - core: '7.2'
+            php: '8.2'
+          - core: '6.4'
+            php: '8.2'
+          - core: '6.4'
+            php: '7.4'
+          - core: '7.2'
+            php: '8.4'
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -103,7 +111,7 @@ jobs:
       - name: Configure test site
         run: |
           cat > .wp-env.json <<JSON
-          {"core":"WordPress/WordPress#${{ matrix.core }}","phpVersion":"8.2","plugins":["."],"config":{"WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"SCRIPT_DEBUG":true}}
+          {"core":"WordPress/WordPress#${{ matrix.core }}","phpVersion":"${{ matrix.php }}","plugins":["."],"config":{"WP_DEBUG":true,"WP_DEBUG_LOG":true,"WP_DEBUG_DISPLAY":false,"SCRIPT_DEBUG":true,"DISABLE_WP_CRON":true}}
           JSON
       - name: Start WordPress
         run: wp-env start
@@ -120,6 +128,22 @@ jobs:
             wp-env run cli wp eval-file "/var/www/html/wp-content/plugins/taxonomy-tidy/tests/${test}.php"
             echo "::endgroup::"
           done
+      - name: Chromium DevTools, merge, rollback, settings and responsive checks
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          wp-env run cli wp option update show_avatars 0
+          wp-env run cli wp user create browser-subscriber subscriber@example.test --role=subscriber --user_pass=password
+          wp-env run cli wp eval-file /var/www/html/wp-content/plugins/taxonomy-tidy/tests/screenshot-data.php
+          node --check tests/browser-diagnostics.cjs
+          node --check tests/browser-qa.cjs
+          node tests/browser-qa.cjs
+      - name: Upload browser QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-qa-wp-${{ matrix.core }}-php-${{ matrix.php }}
+          path: browser-artifacts/
+          retention-days: 14
       - name: Uninstall keeps data by default
         run: wp-env run cli wp eval-file /var/www/html/wp-content/plugins/taxonomy-tidy/tests/uninstall-preserve.php
       - name: Opt-in uninstall removes data
@@ -127,7 +151,7 @@ jobs:
       - name: Report plugin PHP diagnostics
         if: always()
         run: |
-          wp-env run cli sh -c "test -f /var/www/html/wp-content/debug.log && grep -i 'taxonomy-tidy' /var/www/html/wp-content/debug.log || echo 'no plugin debug log entries'"
+          wp-env run cli sh -c 'log=/var/www/html/wp-content/debug.log; if test -s "$log"; then cat "$log"; if grep -Ei "(warning|fatal|deprecated|notice|parse error).*taxonomy-tidy|taxonomy-tidy.*(warning|fatal|deprecated|notice|parse error)" "$log"; then exit 1; fi; fi'
       - name: Stop WordPress
         if: always()
         run: wp-env stop
